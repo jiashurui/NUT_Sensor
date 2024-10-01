@@ -22,6 +22,12 @@ import androidx.annotation.NonNull;
 import androidx.appcompat.app.AppCompatActivity;
 
 import java.util.List;
+import java.util.concurrent.Executors;
+import java.util.concurrent.LinkedBlockingQueue;
+import java.util.concurrent.ScheduledExecutorService;
+import java.util.concurrent.TimeUnit;
+
+import nut.kmlab.sensor.entity.SensorData;
 
 public class MainActivity extends AppCompatActivity implements SensorEventListener {
     private SensorManager sensorManager;
@@ -35,6 +41,9 @@ public class MainActivity extends AppCompatActivity implements SensorEventListen
     private LocationListener locationListener;
     private TextView locationView;
     private static final int LOCATION_PERMISSION_REQUEST_CODE = 1;
+    private ScheduledExecutorService scheduler = Executors.newScheduledThreadPool(1);
+    private final static int SIMPLE_RATE = 100000; // time in us (100ms/10hz)
+    private LinkedBlockingQueue<SensorData> data_queue = new LinkedBlockingQueue<>(100);
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
@@ -111,21 +120,21 @@ public class MainActivity extends AppCompatActivity implements SensorEventListen
 
         // 加速度センサ登録
         if (accelerometerSensor != null) {
-            sensorManager.registerListener(this, accelerometerSensor, SensorManager.SENSOR_DELAY_NORMAL);
+            sensorManager.registerListener(this, accelerometerSensor, SIMPLE_RATE);
         } else {
             accelerationView.setText("加速度センサは使用できない");
         }
 
         // 磁気センサ登録
         if (magneticSensor != null) {
-            sensorManager.registerListener(this, magneticSensor, SensorManager.SENSOR_DELAY_NORMAL);
+            sensorManager.registerListener(this, magneticSensor, SIMPLE_RATE);
         } else {
             magneticFieldView.setText("磁気センサは使用できない");
         }
 
         // 角速度センサ登録
         if (gyroscopeSensor != null) {
-            sensorManager.registerListener(this, gyroscopeSensor, SensorManager.SENSOR_DELAY_NORMAL);
+            sensorManager.registerListener(this, gyroscopeSensor, SIMPLE_RATE);
         } else {
             gyroscopeView.setText("角速度センサは使用できない");
         }
@@ -134,29 +143,49 @@ public class MainActivity extends AppCompatActivity implements SensorEventListen
     @SuppressLint("SetTextI18n")
     @Override
     public void onSensorChanged(SensorEvent event) {
+
+        // 每隔一秒执行一次任务
+        scheduler.scheduleWithFixedDelay(() -> {
+            //TODO SendData
+
+
+
+
+
+        }, 0, 1, TimeUnit.SECONDS);
+
+
+
         if (event.sensor.getType() == Sensor.TYPE_ACCELEROMETER) {
             //加速度値、重力含む
-            float x = event.values[0];
-            float y = event.values[1];
-            float z = event.values[2];
-            accelerationView.setText("加速度\nX: " + x + " m/s²\nY: " + y + " m/s²\nZ: " + z +" m/s²");
+            float acc_x = event.values[0];
+            float acc_y = event.values[1];
+            float acc_z = event.values[2];
+            accelerationView.setText("加速度\nX: " + acc_x + " m/s²\nY: " + acc_y + " m/s²\nZ: " + acc_z +" m/s²");
         }
 
         if (event.sensor.getType() == Sensor.TYPE_GYROSCOPE) {
-            float x = event.values[0];
-            float y = event.values[1];
-            float z = event.values[2];
-            gyroscopeView.setText("角速度\nX: " + x + " rad/s\nY: " + y + " rad/s\nZ: " + z + " rad/s");
+            float gyo_x = event.values[0];
+            float gyo_y = event.values[1];
+            float gyo_z = event.values[2];
+            gyroscopeView.setText("角速度\nX: " + gyo_x + " rad/s\nY: " + gyo_y + " rad/s\nZ: " + gyo_z + " rad/s");
         }
 
         if (event.sensor.getType() == Sensor.TYPE_MAGNETIC_FIELD) {
-            float x = event.values[0];
-            float y = event.values[1];
-            float z = event.values[2];
+            float mag_x = event.values[0];
+            float mag_y = event.values[1];
+            float mag_z = event.values[2];
 
             // 显示磁场数据
-            magneticFieldView.setText("磁気\nX: " + x + " µT\nY: " + y + " µT\nZ: " + z + " µT");
+            magneticFieldView.setText("磁気\nX: " + mag_x + " µT\nY: " + mag_y + " µT\nZ: " + mag_z + " µT");
         }
+
+
+
+
+
+
+
     }
 
     @Override
