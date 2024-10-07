@@ -14,6 +14,20 @@ public class SensorData {
     private float gps_y;
     private float gps_z;
 
+    public SensorData(float[] accelerometerData, float[] gyroscopeData, float[] magneticFieldData, long accelerometerTimestamp) {
+        this.acc_x = accelerometerData[0];
+        this.acc_y = accelerometerData[1];
+        this.acc_z = accelerometerData[2];
+
+        this.gyo_x = gyroscopeData[0];
+        this.gyo_y = gyroscopeData[1];
+        this.gyo_z = gyroscopeData[2];
+
+        this.mag_x = magneticFieldData[0];
+        this.mag_y = magneticFieldData[1];
+        this.mag_z = magneticFieldData[2];
+    }
+
     public float getAcc_x() {
         return acc_x;
     }
@@ -109,4 +123,5 @@ public class SensorData {
     public void setGps_z(float gps_z) {
         this.gps_z = gps_z;
     }
+
 }

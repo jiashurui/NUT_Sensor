@@ -1,5 +1,6 @@
 plugins {
     alias(libs.plugins.android.application)
+    id("com.chaquo.python")
 }
 
 android {
@@ -14,6 +15,10 @@ android {
         versionName = "1.0"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
+        // 添加 ABI 过滤器，确保支持的架构
+        ndk {
+            abiFilters += setOf("armeabi-v7a", "arm64-v8a", "x86", "x86_64")
+        }
     }
 
     buildTypes {
@@ -29,7 +34,9 @@ android {
         sourceCompatibility = JavaVersion.VERSION_1_8
         targetCompatibility = JavaVersion.VERSION_1_8
     }
+
 }
+
 
 dependencies {
 
@@ -41,7 +48,23 @@ dependencies {
     androidTestImplementation(libs.ext.junit)
     androidTestImplementation(libs.espresso.core)
     implementation(libs.okhttp)
-    implementation(libs.gson)
+    implementation(libs.google.gson)
+}
 
+chaquopy {
+    defaultConfig {
+        buildPython("/usr/bin/python3")
 
+        pip {
+            install("pytz")  // 安装特定版本的 pytz，确保 pandas 依赖被满足
+
+            // numpyをインストールする
+            install("numpy")
+            // pandasをインストールする
+            install("pandas")
+            /* requirements.txtを指定することも可能
+            install("-r", "requirements.txt")
+            */
+        }
+    }
 }

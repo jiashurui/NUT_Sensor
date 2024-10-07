@@ -28,6 +28,13 @@ import java.util.concurrent.ScheduledExecutorService;
 import java.util.concurrent.TimeUnit;
 
 import nut.kmlab.sensor.entity.SensorData;
+import nut.kmlab.sensor.utils.QueueUtils;
+import nut.kmlab.sensor.utils.SensorDataQueue;
+
+import com.chaquo.python.PyObject;
+import com.chaquo.python.Python;
+import com.chaquo.python.android.AndroidPlatform;
+
 
 public class MainActivity extends AppCompatActivity implements SensorEventListener {
     private SensorManager sensorManager;
@@ -42,9 +49,10 @@ public class MainActivity extends AppCompatActivity implements SensorEventListen
     private TextView locationView;
     private static final int LOCATION_PERMISSION_REQUEST_CODE = 1;
     private ScheduledExecutorService scheduler = Executors.newScheduledThreadPool(1);
-    private final static int SIMPLE_RATE = 100000; // time in us (100ms/10hz)
+    private final static int SIMPLE_RATE = 20000; // time in us (20ms/50hz)
     private LinkedBlockingQueue<SensorData> data_queue = new LinkedBlockingQueue<>(100);
 
+    private SensorDataQueue queueUtils = new SensorDataQueue();
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
@@ -65,6 +73,11 @@ public class MainActivity extends AppCompatActivity implements SensorEventListen
         magneticFieldView = findViewById(R.id.magneticFieldView);
         gyroscopeView = findViewById(R.id.gyroscopeView);
         locationView = findViewById(R.id.locationView);
+
+        // Python 環境
+        if (!Python.isStarted()) {
+            Python.start(new AndroidPlatform(this));
+        }
 
         // センサManager
         sensorManager = (SensorManager) getSystemService(SENSOR_SERVICE);
@@ -144,18 +157,6 @@ public class MainActivity extends AppCompatActivity implements SensorEventListen
     @Override
     public void onSensorChanged(SensorEvent event) {
 
-        // 每隔一秒执行一次任务
-        scheduler.scheduleWithFixedDelay(() -> {
-            //TODO SendData
-
-
-
-
-
-        }, 0, 1, TimeUnit.SECONDS);
-
-
-
         if (event.sensor.getType() == Sensor.TYPE_ACCELEROMETER) {
             //加速度値、重力含む
             float acc_x = event.values[0];
@@ -180,12 +181,7 @@ public class MainActivity extends AppCompatActivity implements SensorEventListen
             magneticFieldView.setText("磁気\nX: " + mag_x + " µT\nY: " + mag_y + " µT\nZ: " + mag_z + " µT");
         }
 
-
-
-
-
-
-
+        queueUtils.onSensorChanged(event);
     }
 
     @Override

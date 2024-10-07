@@ -1,0 +1,137 @@
+package nut.kmlab.sensor.utils;
+
+import android.hardware.Sensor;
+import android.hardware.SensorEvent;
+import android.util.Log;
+
+import com.chaquo.python.PyObject;
+import com.chaquo.python.Python;
+
+import java.util.concurrent.BlockingQueue;
+import java.util.concurrent.LinkedBlockingQueue;
+import java.util.List;
+
+import nut.kmlab.sensor.entity.SensorData;
+
+public class SensorDataQueue {
+    private static final int MAX_QUEUE_SIZE = 128;
+    private BlockingQueue<SensorData> sensorDataQueue = new LinkedBlockingQueue<>(MAX_QUEUE_SIZE);
+
+    // 启动Socket任务，发送数据到服务器
+    private String serverIP = "192.168.11.2"; // 服务器的IP地址 http://192.168.11.2/
+    private int serverPort = 8081; // 服务器端口
+    private String message = "Hello from Android!";
+
+    private SocketClientTask client  = new SocketClientTask(serverIP, serverPort);
+    // 传感器数据的缓存
+    private float[] accelerometerData = new float[3];
+    private float[] gyroscopeData = new float[3];
+    private float[] magneticFieldData = new float[3];
+
+    // 时间戳
+    private long accelerometerTimestamp;
+    private long gyroscopeTimestamp;
+    private long magneticFieldTimestamp;
+
+    // 时间阈值
+    private static final long TIME_THRESHOLD = 50000000L; // 50ms
+
+    // 方法用于处理传感器更新
+    public void onSensorChanged(SensorEvent event) {
+        switch (event.sensor.getType()) {
+            case Sensor.TYPE_ACCELEROMETER:
+                accelerometerData = event.values.clone();
+                accelerometerTimestamp = event.timestamp;
+                break;
+
+            case Sensor.TYPE_GYROSCOPE:
+                gyroscopeData = event.values.clone();
+                gyroscopeTimestamp = event.timestamp;
+                break;
+
+            case Sensor.TYPE_MAGNETIC_FIELD:
+                magneticFieldData = event.values.clone();
+                magneticFieldTimestamp = event.timestamp;
+                break;
+        }
+
+        if (isDataAligned()) {
+            // 创建一个新的传感器数据包并加入队列
+            SensorData packet = new SensorData(accelerometerData, gyroscopeData, magneticFieldData, accelerometerTimestamp);
+            boolean ok = sensorDataQueue.offer(packet);
+
+            if(!ok){
+                Log.e("JavaError", "put data to queue failed");
+            }
+
+            // 当队列满 128 个数据时，清空队列并将数据传输给 Python
+            if (sensorDataQueue.size() == MAX_QUEUE_SIZE) {
+                sendDataToPython();
+                sensorDataQueue.clear();
+            }
+        }
+    }
+
+    // 检查传感器数据是否对齐
+    private boolean isDataAligned() {
+        long accGyroDiff = Math.abs(accelerometerTimestamp - gyroscopeTimestamp);
+        long accMagDiff = Math.abs(accelerometerTimestamp - magneticFieldTimestamp);
+        return accGyroDiff <= TIME_THRESHOLD && accMagDiff <= TIME_THRESHOLD;
+    }
+
+    // 将数据传输给 Python
+    private void sendDataToPython() {
+        List<SensorData> dataToSend = List.copyOf(sensorDataQueue); // 复制队列内容
+
+        // 这里调用你的 Python 脚本，传输数据
+        callPy(dataToSend);
+    }
+
+    // 调用 Python 代码的方法
+    private void callPy(List<SensorData> orginData) {
+        try {
+            Python py = Python.getInstance();
+            PyObject pyObject = py.getModule("global_tramsform");
+
+            // 假设 Python 函数接收列表并处理 TODO 三个double数组
+
+            float[][] dataToSend = convert(orginData);
+
+
+            //TODO 这边是调用本地脚本
+//            PyObject obj = pyObject.callAttr("transform_sensor_data", (Object) dataToSend);
+            client.sendData(dataToSend);
+
+            Log.i("PythonCall", "Data successfully sent to Python");
+        } catch (Exception e) {
+            Log.e("PythonError", "Error sending data to Python: " + e.getMessage());
+        }
+    }
+
+    private float[][] convert(List<SensorData> sensorDataList){
+        // 获取列表的大小，行数为数据的大小，列数为每个SensorData对象中的属性个数 (12 个属性)
+        int rows = sensorDataList.size();
+        int cols = 9;  // acc_x, acc_y, acc_z, gyo_x, gyo_y, gyo_z, mag_x, mag_y, mag_z,
+
+        // 创建一个二维数组来存储所有 SensorData 对象的数据
+        float[][] result = new float[rows][cols];
+
+
+        // 遍历列表，将每个 SensorData 对象的数据放入二维数组中
+        for (int i = 0; i < rows; i++) {
+            SensorData sensorData = sensorDataList.get(i);
+
+            // 按顺序将 SensorData 对象中的值放入二维数组中
+            result[i][0] = sensorData.getAcc_x();
+            result[i][1] = sensorData.getAcc_y();
+            result[i][2] = sensorData.getAcc_z();
+            result[i][3] = sensorData.getGyo_x();
+            result[i][4] = sensorData.getGyo_y();
+            result[i][5] = sensorData.getGyo_z();
+            result[i][6] = sensorData.getMag_x();
+            result[i][7] = sensorData.getMag_y();
+            result[i][8] = sensorData.getMag_z();
+        }
+        return result;
+    }
+}
