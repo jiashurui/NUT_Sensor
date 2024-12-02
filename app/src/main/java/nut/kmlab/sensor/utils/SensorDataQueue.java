@@ -18,6 +18,9 @@ import nut.kmlab.sensor.entity.SensorData;
 
 public class SensorDataQueue {
     private static final int MAX_QUEUE_SIZE = 20;
+    private long lastSentTimestamp = 0;
+    private static final long MIN_TIME_BETWEEN_SENDS = 2000; // 最小时间间隔，单位为毫秒（2.5秒）
+
     private BlockingQueue<SensorData> sensorDataQueue = new LinkedBlockingQueue<>(MAX_QUEUE_SIZE);
 
     public SensorDataQueue(String serverIP) {
@@ -72,12 +75,15 @@ public class SensorDataQueue {
                 Log.e("JavaError", "put data to queue failed");
             }
 
+            long currentTime = System.currentTimeMillis();
+
             // 当队列满 MAX_QUEUE_SIZE 个数据时，清空队列并将数据传输给 Python
-            if (sensorDataQueue.size() == MAX_QUEUE_SIZE) {
+            if (sensorDataQueue.size() == MAX_QUEUE_SIZE &&  (currentTime - lastSentTimestamp) >= MIN_TIME_BETWEEN_SENDS) {
 
                 //传送数据给服务端
                 String result = sendDataToPython();
                 sensorDataQueue.clear();
+                lastSentTimestamp = currentTime;
 
                 view.setText(result);
             }
@@ -100,10 +106,10 @@ public class SensorDataQueue {
     }
 
     // 调用 Python 代码的方法
-    private String callPy(List<SensorData> orginData) {
+    private String callPy(List<SensorData> originData) {
         try {
             // 假设 Python 函数接收列表并处理
-            float[][] dataToSend = convert(orginData);
+            float[][] dataToSend = convert(originData);
 
             client.sendData(dataToSend);
 

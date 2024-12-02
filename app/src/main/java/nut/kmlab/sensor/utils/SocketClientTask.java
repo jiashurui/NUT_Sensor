@@ -13,13 +13,18 @@ import java.util.concurrent.Executors;
 import java.io.InputStream;
 import java.nio.ByteBuffer;
 import java.util.concurrent.LinkedBlockingQueue;
+import java.util.concurrent.ScheduledExecutorService;
+import java.util.concurrent.TimeUnit;
 
 
 public class SocketClientTask {
     private String serverAddress;
     private int serverPort;
-    private String messageToSend = new String("hi");
+    private static final ScheduledExecutorService scheduler = Executors.newScheduledThreadPool(1); // 线程池用于执行定时任务
+    private static final long INTERVAL_MS = 2500; // 每2.5秒执行一次（单位：毫秒）
+
     private ExecutorService executorService;
+
     private PrintWriter writer;
     private OutputStream outputStream;
     private Socket socket;
@@ -31,6 +36,8 @@ public class SocketClientTask {
     public SocketClientTask(String address, int port) {
         this.serverAddress = address;
         this.serverPort = port;
+//        scheduler.scheduleWithFixedDelay(this::processAndSendData, 0, INTERVAL_MS, TimeUnit.MILLISECONDS);
+
         this.executorService = Executors.newSingleThreadExecutor();
         // 开启 Socket 通道
         new Thread(this::connectSocket).start();
@@ -61,7 +68,7 @@ public class SocketClientTask {
     // 通过Socket发送数据
     public void sendData(float[][] data) {
 
-        executorService.submit(() -> {  // 确保网络操作在后台线程中
+//        executorService.submit(() -> {  // 确保网络操作在后台线程中
         try {
             if (socket == null || outputStream == null) {
                 Log.i("SocketClientTask", "Socket is not connected.");
@@ -78,7 +85,8 @@ public class SocketClientTask {
             Log.i("SocketClientTask", "Data sent to server.");
         } catch (Exception e) {
             Log.e("Socket", "exception");
-        }});
+        }
+//    });
     }
 
     // 持续接收来自服务器的响应
