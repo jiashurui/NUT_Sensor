@@ -3,22 +3,29 @@ package nut.kmlab.sensor.utils;
 import android.hardware.Sensor;
 import android.hardware.SensorEvent;
 import android.util.Log;
+import android.widget.TextView;
 
 import com.chaquo.python.PyObject;
 import com.chaquo.python.Python;
 
+import java.util.ArrayList;
 import java.util.concurrent.BlockingQueue;
 import java.util.concurrent.LinkedBlockingQueue;
 import java.util.List;
 
+import nut.kmlab.sensor.constant.LabelMap;
 import nut.kmlab.sensor.entity.SensorData;
 
 public class SensorDataQueue {
-    private static final int MAX_QUEUE_SIZE = 128;
+    private static final int MAX_QUEUE_SIZE = 20;
     private BlockingQueue<SensorData> sensorDataQueue = new LinkedBlockingQueue<>(MAX_QUEUE_SIZE);
 
+    public SensorDataQueue(String serverIP) {
+        this.serverIP = serverIP;
+    }
+
     // 启动Socket任务，发送数据到服务器
-    private String serverIP = "192.168.11.2"; // 服务器的IP地址 http://192.168.11.2/
+    private String serverIP = "192.168.11.21"; // 服务器的IP地址
     private int serverPort = 8081; // 服务器端口
     private String message = "Hello from Android!";
 
@@ -36,8 +43,9 @@ public class SensorDataQueue {
     // 时间阈值
     private static final long TIME_THRESHOLD = 50000000L; // 50ms
 
+
     // 方法用于处理传感器更新
-    public void onSensorChanged(SensorEvent event) {
+    public void onSensorChanged(SensorEvent event, TextView view) {
         switch (event.sensor.getType()) {
             case Sensor.TYPE_ACCELEROMETER:
                 accelerometerData = event.values.clone();
@@ -64,10 +72,14 @@ public class SensorDataQueue {
                 Log.e("JavaError", "put data to queue failed");
             }
 
-            // 当队列满 128 个数据时，清空队列并将数据传输给 Python
+            // 当队列满 MAX_QUEUE_SIZE 个数据时，清空队列并将数据传输给 Python
             if (sensorDataQueue.size() == MAX_QUEUE_SIZE) {
-                sendDataToPython();
+
+                //传送数据给服务端
+                String result = sendDataToPython();
                 sensorDataQueue.clear();
+
+                view.setText(result);
             }
         }
     }
@@ -80,32 +92,29 @@ public class SensorDataQueue {
     }
 
     // 将数据传输给 Python
-    private void sendDataToPython() {
+    private String  sendDataToPython() {
         List<SensorData> dataToSend = List.copyOf(sensorDataQueue); // 复制队列内容
 
         // 这里调用你的 Python 脚本，传输数据
-        callPy(dataToSend);
+        return callPy(dataToSend);
     }
 
     // 调用 Python 代码的方法
-    private void callPy(List<SensorData> orginData) {
+    private String callPy(List<SensorData> orginData) {
         try {
-            Python py = Python.getInstance();
-            PyObject pyObject = py.getModule("global_tramsform");
-
-            // 假设 Python 函数接收列表并处理 TODO 三个double数组
-
+            // 假设 Python 函数接收列表并处理
             float[][] dataToSend = convert(orginData);
 
-
-            //TODO 这边是调用本地脚本
-//            PyObject obj = pyObject.callAttr("transform_sensor_data", (Object) dataToSend);
             client.sendData(dataToSend);
 
+            Float result = client.getModelPredictResult();
             Log.i("PythonCall", "Data successfully sent to Python");
+            return convertLabelToStr(result);
+
         } catch (Exception e) {
             Log.e("PythonError", "Error sending data to Python: " + e.getMessage());
         }
+        return null;
     }
 
     private float[][] convert(List<SensorData> sensorDataList){
@@ -133,5 +142,14 @@ public class SensorDataQueue {
             result[i][8] = sensorData.getMag_z();
         }
         return result;
+    }
+
+
+    private String convertLabelToStr(Float modelPredict){
+        if (modelPredict == null){
+            return null;
+        }
+
+        return  LabelMap.getLabelName(modelPredict.intValue());
     }
 }

@@ -1,5 +1,6 @@
 package nut.kmlab.sensor;
 
+
 import android.annotation.SuppressLint;
 import android.content.Intent;
 import android.hardware.Sensor;
@@ -10,8 +11,11 @@ import android.location.Location;
 import android.location.LocationListener;
 import android.location.LocationManager;
 import android.os.Bundle;
+import android.text.Editable;
+import android.text.TextWatcher;
 import android.view.View;
 import android.widget.Button;
+import android.widget.EditText;
 import android.widget.TextView;
 import android.content.Context;
 import androidx.core.app.ActivityCompat;
@@ -23,15 +27,10 @@ import androidx.appcompat.app.AppCompatActivity;
 
 import java.util.List;
 import java.util.concurrent.Executors;
-import java.util.concurrent.LinkedBlockingQueue;
 import java.util.concurrent.ScheduledExecutorService;
-import java.util.concurrent.TimeUnit;
 
-import nut.kmlab.sensor.entity.SensorData;
-import nut.kmlab.sensor.utils.QueueUtils;
 import nut.kmlab.sensor.utils.SensorDataQueue;
 
-import com.chaquo.python.PyObject;
 import com.chaquo.python.Python;
 import com.chaquo.python.android.AndroidPlatform;
 
@@ -44,15 +43,20 @@ public class MainActivity extends AppCompatActivity implements SensorEventListen
     private TextView accelerationView;
     private TextView magneticFieldView;
     private TextView gyroscopeView;
+
+    // 模型预测的值
+    private TextView predictVal;
     private LocationManager locationManager;
     private LocationListener locationListener;
     private TextView locationView;
     private static final int LOCATION_PERMISSION_REQUEST_CODE = 1;
     private ScheduledExecutorService scheduler = Executors.newScheduledThreadPool(1);
-    private final static int SIMPLE_RATE = 20000; // time in us (20ms/50hz)
-    private LinkedBlockingQueue<SensorData> data_queue = new LinkedBlockingQueue<>(100);
+//    private final static int SIMPLE_RATE = 20000; // time in us (20ms/50hz)
+    private final static int SIMPLE_RATE = 100000; // time in us (100ms/10hz)
 
-    private SensorDataQueue queueUtils = new SensorDataQueue();
+    private String serverIp = "192.168.11.21";
+
+    private SensorDataQueue queueUtils = new SensorDataQueue(serverIp);
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
@@ -73,6 +77,35 @@ public class MainActivity extends AppCompatActivity implements SensorEventListen
         magneticFieldView = findViewById(R.id.magneticFieldView);
         gyroscopeView = findViewById(R.id.gyroscopeView);
         locationView = findViewById(R.id.locationView);
+        predictVal = findViewById(R.id.modelPredict);
+        EditText editText = findViewById(R.id.ipaddress);
+        String defaultIp = "192.168.11.2";
+        editText.setText(defaultIp);
+        serverIp = defaultIp;  // 绑定默认值到变量
+
+
+
+        // 设置TextWatcher监听器
+        editText.addTextChangedListener(new TextWatcher() {
+
+            @Override
+            public void beforeTextChanged(CharSequence s, int start, int count, int after) {
+                // 在文本改变之前执行的操作（此处可以为空）
+            }
+
+            @Override
+            public void onTextChanged(CharSequence s, int start, int before, int count) {
+                // 当文本改变时执行的操作
+                serverIp = s.toString();  // 将输入的字符串绑定到变量
+
+            }
+
+            @Override
+            public void afterTextChanged(Editable s) {
+
+            }
+        });
+
 
         // Python 環境
         if (!Python.isStarted()) {
@@ -110,11 +143,6 @@ public class MainActivity extends AppCompatActivity implements SensorEventListen
                                      "経度: " + longitude + "\n" +
                                      "高度: " + altitude  + "\n" +
                                      "精度: " + accuracy);
-            }
-
-            @Override
-            public void onLocationChanged(@NonNull List<Location> locations) {
-                LocationListener.super.onLocationChanged(locations);
             }
 
             @Override
@@ -181,7 +209,9 @@ public class MainActivity extends AppCompatActivity implements SensorEventListen
             magneticFieldView.setText("磁気\nX: " + mag_x + " µT\nY: " + mag_y + " µT\nZ: " + mag_z + " µT");
         }
 
-        queueUtils.onSensorChanged(event);
+
+        // 调用服务端模型
+        queueUtils.onSensorChanged(event ,predictVal);
     }
 
     @Override
@@ -211,4 +241,7 @@ public class MainActivity extends AppCompatActivity implements SensorEventListen
             }
         }
     }
+
+
+
 }

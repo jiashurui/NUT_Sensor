@@ -6,6 +6,19 @@
     xmlns:android="http://schemas.android.com/apk/res/android"
     android:orientation="vertical"
     >
+    <TextView
+        android:id="@+id/ip"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:textSize="30sp"
+        android:textStyle="bold"
+        android:text="サーバIP" />
+
+    <EditText
+        android:id="@+id/ipaddress"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:hint="ip address" />
 
     <TextView
         android:id="@+id/textView2"
@@ -62,6 +75,19 @@
 
     <TextView
         android:id="@+id/locationView"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:text="Null"
+        tools:ignore="HardcodedText" />
+    <TextView
+        android:id="@+id/textView4"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:textSize="30sp"
+        android:textStyle="bold"
+        android:text="モデル予測" />
+    <TextView
+        android:id="@+id/modelPredict"
         android:layout_width="wrap_content"
         android:layout_height="wrap_content"
         android:text="Null"
