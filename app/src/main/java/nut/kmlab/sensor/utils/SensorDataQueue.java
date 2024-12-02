@@ -30,7 +30,6 @@ public class SensorDataQueue {
     // 启动Socket任务，发送数据到服务器
     private String serverIP = "192.168.11.21"; // 服务器的IP地址
     private int serverPort = 8081; // 服务器端口
-    private String message = "Hello from Android!";
 
     private SocketClientTask client  = new SocketClientTask(serverIP, serverPort);
     // 传感器数据的缓存
