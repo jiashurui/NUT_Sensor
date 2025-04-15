@@ -20,9 +20,11 @@ import android.content.Context;
 import androidx.core.app.ActivityCompat;
 import android.Manifest;
 import android.content.pm.PackageManager;
+import android.os.Handler;
 
 import androidx.annotation.NonNull;
 import androidx.appcompat.app.AppCompatActivity;
+import android.widget.Toast;
 
 import nut.kmlab.sensor.utils.SensorDataQueue;
 
@@ -42,6 +44,11 @@ public class MainActivity extends AppCompatActivity implements SensorEventListen
     private final static int SIMPLE_RATE = 100000; // time in us (100ms/10hz)
 
     private String serverIp = "10.0.0.11";
+
+    // 画面输入IP地址,动态修改IP相关参数(避免输入一位就触发改一次IP地址)
+    private Handler ipUpdateHandler = new Handler();
+    private Runnable ipUpdateRunnable;
+    private static final long IP_UPDATE_DELAY = 1000; // 延迟时间：1000ms（1秒）
 
     private SensorDataQueue sensorDataQueue = new SensorDataQueue(serverIp);
     @Override
@@ -68,27 +75,34 @@ public class MainActivity extends AppCompatActivity implements SensorEventListen
 
         // 设置TextWatcher监听器
         editText.addTextChangedListener(new TextWatcher() {
-
             @Override
-            public void beforeTextChanged(CharSequence s, int start, int count, int after) {
-                // 在文本改变之前执行的操作（此处可以为空）
-            }
+            public void beforeTextChanged(CharSequence s, int start, int count, int after) {}
 
             @Override
             public void onTextChanged(CharSequence s, int start, int before, int count) {
-                // 当文本改变时执行的操作
-                serverIp = s.toString();  // 将输入的字符串绑定到变量
-                sensorDataQueue.setServerIP(serverIp); // 传入队列工具中
+                // 每次输入时取消之前的任务
+                if (ipUpdateRunnable != null) {
+                    ipUpdateHandler.removeCallbacks(ipUpdateRunnable);
+                }
+
+                // 创建新的延迟任务
+                ipUpdateRunnable = () -> {
+                    serverIp = s.toString();
+                    sensorDataQueue.setServerIP(serverIp); // 延迟后执行 IP 切换
+                };
+
+                // 显示提示信息
+                Toast.makeText(MainActivity.this, "已切换至新 IP: " + serverIp, Toast.LENGTH_SHORT).show();
+
+                // 延迟1秒后执行
+                ipUpdateHandler.postDelayed(ipUpdateRunnable, IP_UPDATE_DELAY);
             }
 
             @Override
-            public void afterTextChanged(Editable s) {
-
-            }
+            public void afterTextChanged(Editable s) {}
         });
-
+        //设置服务端的IP
         sensorDataQueue.setServerIP(serverIp);
-
         // センサManager
         sensorManager = (SensorManager) getSystemService(SENSOR_SERVICE);
 

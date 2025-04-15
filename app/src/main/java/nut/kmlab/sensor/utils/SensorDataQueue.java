@@ -25,6 +25,13 @@ public class SensorDataQueue {
 
     public void setServerIP(String serverIP){
         this.server = serverIP;
+
+        // 重新初始化 SocketClient
+        if (client != null) {
+            client.closeConnection(); // 关闭旧连接
+        }
+
+        client = new SocketClientTask(serverIP, serverPort);
     }
 
     // 启动Socket任务，发送数据到服务器
