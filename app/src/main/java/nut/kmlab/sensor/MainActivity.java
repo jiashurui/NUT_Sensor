@@ -13,7 +13,6 @@ import android.location.LocationManager;
 import android.os.Bundle;
 import android.text.Editable;
 import android.text.TextWatcher;
-import android.view.View;
 import android.widget.Button;
 import android.widget.EditText;
 import android.widget.TextView;
@@ -25,21 +24,11 @@ import android.content.pm.PackageManager;
 import androidx.annotation.NonNull;
 import androidx.appcompat.app.AppCompatActivity;
 
-import java.util.List;
-import java.util.concurrent.Executors;
-import java.util.concurrent.ScheduledExecutorService;
-
 import nut.kmlab.sensor.utils.SensorDataQueue;
-
-import com.chaquo.python.Python;
-import com.chaquo.python.android.AndroidPlatform;
 
 
 public class MainActivity extends AppCompatActivity implements SensorEventListener {
     private SensorManager sensorManager;
-    private Sensor accelerometerSensor;
-    private Sensor gyroscopeSensor;
-    private Sensor magneticSensor;
     private TextView accelerationView;
     private TextView magneticFieldView;
     private TextView gyroscopeView;
@@ -50,13 +39,11 @@ public class MainActivity extends AppCompatActivity implements SensorEventListen
     private LocationListener locationListener;
     private TextView locationView;
     private static final int LOCATION_PERMISSION_REQUEST_CODE = 1;
-    private ScheduledExecutorService scheduler = Executors.newScheduledThreadPool(1);
-//    private final static int SIMPLE_RATE = 20000; // time in us (20ms/50hz)
     private final static int SIMPLE_RATE = 100000; // time in us (100ms/10hz)
 
-    private String serverIp = "192.168.11.21";
+    private String serverIp = "10.0.0.11";
 
-    private SensorDataQueue queueUtils = new SensorDataQueue(serverIp);
+    private SensorDataQueue sensorDataQueue = new SensorDataQueue(serverIp);
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
@@ -64,13 +51,10 @@ public class MainActivity extends AppCompatActivity implements SensorEventListen
 
         // ボタン押すーー＞画面遷移
         Button button = findViewById(R.id.button);
-        button.setOnClickListener(new View.OnClickListener() {
-            @Override
-            public void onClick(View v) {
-                Intent intent = new Intent();
-                intent.setClass(MainActivity.this, MainActivity2.class);
-                startActivity(intent);
-            }
+        button.setOnClickListener(v -> {
+            Intent intent = new Intent();
+            intent.setClass(MainActivity.this, MainActivity2.class);
+            startActivity(intent);
         });
         // 画面表示エリア
         accelerationView = findViewById(R.id.accelerationView);
@@ -79,11 +63,8 @@ public class MainActivity extends AppCompatActivity implements SensorEventListen
         locationView = findViewById(R.id.locationView);
         predictVal = findViewById(R.id.modelPredict);
         EditText editText = findViewById(R.id.ipaddress);
-        String defaultIp = "192.168.11.2";
+        String defaultIp = serverIp;
         editText.setText(defaultIp);
-        serverIp = defaultIp;  // 绑定默认值到变量
-
-
 
         // 设置TextWatcher监听器
         editText.addTextChangedListener(new TextWatcher() {
@@ -97,7 +78,7 @@ public class MainActivity extends AppCompatActivity implements SensorEventListen
             public void onTextChanged(CharSequence s, int start, int before, int count) {
                 // 当文本改变时执行的操作
                 serverIp = s.toString();  // 将输入的字符串绑定到变量
-
+                sensorDataQueue.setServerIP(serverIp); // 传入队列工具中
             }
 
             @Override
@@ -106,23 +87,17 @@ public class MainActivity extends AppCompatActivity implements SensorEventListen
             }
         });
 
-
-        // Python 環境
-        if (!Python.isStarted()) {
-            Python.start(new AndroidPlatform(this));
-        }
-
         // センサManager
         sensorManager = (SensorManager) getSystemService(SENSOR_SERVICE);
 
         // 加速度センサ
-        accelerometerSensor = sensorManager.getDefaultSensor(Sensor.TYPE_ACCELEROMETER);
+        Sensor accelerometerSensor = sensorManager.getDefaultSensor(Sensor.TYPE_ACCELEROMETER);
 
         // 角速度センサ
-        gyroscopeSensor = sensorManager.getDefaultSensor(Sensor.TYPE_GYROSCOPE);
+        Sensor gyroscopeSensor = sensorManager.getDefaultSensor(Sensor.TYPE_GYROSCOPE);
 
         // 磁気センサ
-        magneticSensor = sensorManager.getDefaultSensor(Sensor.TYPE_MAGNETIC_FIELD);
+        Sensor magneticSensor = sensorManager.getDefaultSensor(Sensor.TYPE_MAGNETIC_FIELD);
 
         // GPS
         locationManager = (LocationManager) getSystemService(Context.LOCATION_SERVICE);
@@ -210,8 +185,8 @@ public class MainActivity extends AppCompatActivity implements SensorEventListen
         }
 
 
-        // 调用服务端模型
-        queueUtils.onSensorChanged(event ,predictVal);
+        // senor数值改变事件
+        sensorDataQueue.onSensorChanged(event ,predictVal);
     }
 
     @Override

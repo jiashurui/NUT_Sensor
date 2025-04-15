@@ -5,10 +5,6 @@ import android.hardware.SensorEvent;
 import android.util.Log;
 import android.widget.TextView;
 
-import com.chaquo.python.PyObject;
-import com.chaquo.python.Python;
-
-import java.util.ArrayList;
 import java.util.concurrent.BlockingQueue;
 import java.util.concurrent.LinkedBlockingQueue;
 import java.util.List;
@@ -24,14 +20,18 @@ public class SensorDataQueue {
     private BlockingQueue<SensorData> sensorDataQueue = new LinkedBlockingQueue<>(MAX_QUEUE_SIZE);
 
     public SensorDataQueue(String serverIP) {
-        this.serverIP = serverIP;
+        this.server = serverIP;
+    }
+
+    public void setServerIP(String serverIP){
+        this.server = serverIP;
     }
 
     // 启动Socket任务，发送数据到服务器
-    private String serverIP = "192.168.11.21"; // 服务器的IP地址
+    private String server; // 服务器的IP地址
     private int serverPort = 8081; // 服务器端口
 
-    private SocketClientTask client  = new SocketClientTask(serverIP, serverPort);
+    private SocketClientTask client  = new SocketClientTask(server, serverPort);
     // 传感器数据的缓存
     private float[] accelerometerData = new float[3];
     private float[] gyroscopeData = new float[3];
@@ -154,7 +154,6 @@ public class SensorDataQueue {
         if (modelPredict == null){
             return null;
         }
-
         return  LabelMap.getLabelName(modelPredict.intValue());
     }
 }

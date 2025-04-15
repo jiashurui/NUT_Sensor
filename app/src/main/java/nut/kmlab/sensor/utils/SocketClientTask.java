@@ -20,8 +20,6 @@ import java.util.concurrent.TimeUnit;
 public class SocketClientTask {
     private String serverAddress;
     private int serverPort;
-    private static final ScheduledExecutorService scheduler = Executors.newScheduledThreadPool(1); // 线程池用于执行定时任务
-    private static final long INTERVAL_MS = 2500; // 每2.5秒执行一次（单位：毫秒）
 
     private ExecutorService executorService;
 
@@ -36,8 +34,6 @@ public class SocketClientTask {
     public SocketClientTask(String address, int port) {
         this.serverAddress = address;
         this.serverPort = port;
-//        scheduler.scheduleWithFixedDelay(this::processAndSendData, 0, INTERVAL_MS, TimeUnit.MILLISECONDS);
-
         this.executorService = Executors.newSingleThreadExecutor();
         // 开启 Socket 通道
         new Thread(this::connectSocket).start();
@@ -54,8 +50,6 @@ public class SocketClientTask {
                 // 在连接成功后启动接收响应的线程
                 // 启动一个线程来读取服务器的响应
                 isRunning = true;
-                // TODO 不接受服务器数据
-                //new Thread(this::receiveResponse).start();
                 Log.i("SocketClientTask", "Socket connected to server.");
 
             } catch (Exception e) {
@@ -67,8 +61,6 @@ public class SocketClientTask {
 
     // 通过Socket发送数据
     public void sendData(float[][] data) {
-
-//        executorService.submit(() -> {  // 确保网络操作在后台线程中
         try {
             if (socket == null || outputStream == null) {
                 Log.i("SocketClientTask", "Socket is not connected.");
@@ -86,7 +78,6 @@ public class SocketClientTask {
         } catch (Exception e) {
             Log.e("Socket", "exception");
         }
-//    });
     }
 
     // 持续接收来自服务器的响应
