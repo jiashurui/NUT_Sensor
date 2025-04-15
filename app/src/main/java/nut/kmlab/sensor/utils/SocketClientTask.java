@@ -63,7 +63,7 @@ public class SocketClientTask {
     public void sendData(float[][] data) {
         try {
             if (socket == null || outputStream == null) {
-                Log.i("SocketClientTask", "Socket is not connected.");
+                Log.e("SocketClientTask", "Socket is not connected.");
                 return;
             }
 

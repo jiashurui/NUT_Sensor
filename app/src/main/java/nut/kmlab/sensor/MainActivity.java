@@ -87,6 +87,8 @@ public class MainActivity extends AppCompatActivity implements SensorEventListen
             }
         });
 
+        sensorDataQueue.setServerIP(serverIp);
+
         // センサManager
         sensorManager = (SensorManager) getSystemService(SENSOR_SERVICE);
 
