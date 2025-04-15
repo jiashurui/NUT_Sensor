@@ -45,7 +45,7 @@ public class SensorDataQueue {
 
         // 每500ms定时检查并发送数据
         sendingExecutor = Executors.newSingleThreadScheduledExecutor();
-        sendingExecutor.scheduleWithFixedDelay(this::sendIfReady, 0, 0, TimeUnit.MILLISECONDS);
+        sendingExecutor.scheduleWithFixedDelay(this::sendIfReady, 0, 10, TimeUnit.MILLISECONDS);
     }
 
     public void setServerIP(String serverIP) {
