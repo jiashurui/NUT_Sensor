@@ -16,6 +16,7 @@ public class SensorDataQueue {
     private static final int MAX_QUEUE_SIZE = 20;
     private long lastSentTimestamp = 0;
     private static final long MIN_TIME_BETWEEN_SENDS = 2000; // 最小时间间隔，单位为毫秒（2.5秒）
+    private SocketClientTask client;
 
     private BlockingQueue<SensorData> sensorDataQueue = new LinkedBlockingQueue<>(MAX_QUEUE_SIZE);
 
@@ -34,11 +35,13 @@ public class SensorDataQueue {
         client = new SocketClientTask(serverIP, serverPort);
     }
 
+    private SocketClientTask getClient(){
+        return this.client;
+    }
     // 启动Socket任务，发送数据到服务器
     private String server = "10.0.0.11"; // 服务器的IP地址
     private int serverPort = 8081; // 服务器端口
 
-    private SocketClientTask client  = new SocketClientTask(server, serverPort);
     // 传感器数据的缓存
     private float[] accelerometerData = new float[3];
     private float[] gyroscopeData = new float[3];
@@ -117,9 +120,9 @@ public class SensorDataQueue {
             // 假设 Python 函数接收列表并处理
             float[][] dataToSend = convert(originData);
 
-            client.sendData(dataToSend);
+            getClient().sendData(dataToSend);
 
-            Float result = client.getModelPredictResult();
+            Float result = getClient().getModelPredictResult();
             Log.i("PythonCall", "Data successfully sent to Python");
             return convertLabelToStr(result);
 

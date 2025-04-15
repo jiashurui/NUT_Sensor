@@ -36,7 +36,7 @@ public class SocketClientTask {
         this.serverPort = port;
         this.executorService = Executors.newSingleThreadExecutor();
         // 开启 Socket 通道
-        new Thread(this::connectSocket).start();
+        connectSocket();
     }
 
     // 连接到Socket服务器并保持连接
@@ -51,7 +51,6 @@ public class SocketClientTask {
                 // 启动一个线程来读取服务器的响应
                 isRunning = true;
                 Log.i("SocketClientTask", "Socket connected to server.");
-                new Thread(this::receiveResponse).start();
 
             } catch (Exception e) {
                 Log.e("SocketClientTask","Init Socket Client Failed");
@@ -77,7 +76,7 @@ public class SocketClientTask {
             outputStream.flush();
             Log.i("SocketClientTask", "Data sent to server.");
         } catch (Exception e) {
-            Log.e("Socket", "exception");
+            Log.e("Socket", "exception" + e);
         }
     }
 

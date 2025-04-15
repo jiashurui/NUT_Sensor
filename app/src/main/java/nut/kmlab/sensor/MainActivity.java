@@ -13,6 +13,7 @@ import android.location.LocationManager;
 import android.os.Bundle;
 import android.text.Editable;
 import android.text.TextWatcher;
+import android.view.inputmethod.InputMethodManager;
 import android.widget.Button;
 import android.widget.EditText;
 import android.widget.TextView;
@@ -69,38 +70,30 @@ public class MainActivity extends AppCompatActivity implements SensorEventListen
         gyroscopeView = findViewById(R.id.gyroscopeView);
         locationView = findViewById(R.id.locationView);
         predictVal = findViewById(R.id.modelPredict);
+        // IP文本框
         EditText editText = findViewById(R.id.ipaddress);
         String defaultIp = serverIp;
         editText.setText(defaultIp);
 
-        // 设置TextWatcher监听器
-        editText.addTextChangedListener(new TextWatcher() {
-            @Override
-            public void beforeTextChanged(CharSequence s, int start, int count, int after) {}
+        // IP 修改按钮
+        Button ipConfirmBtn = findViewById(R.id.ipconfirm);
+        ipConfirmBtn.setOnClickListener(v -> {
+            String inputIp = editText.getText().toString().trim();
 
-            @Override
-            public void onTextChanged(CharSequence s, int start, int before, int count) {
-                // 每次输入时取消之前的任务
-                if (ipUpdateRunnable != null) {
-                    ipUpdateHandler.removeCallbacks(ipUpdateRunnable);
-                }
+            if (!inputIp.isEmpty() && isValidIP(inputIp)) {
+                serverIp = inputIp;
+                sensorDataQueue.setServerIP(serverIp);
 
-                // 创建新的延迟任务
-                ipUpdateRunnable = () -> {
-                    serverIp = s.toString();
-                    sensorDataQueue.setServerIP(serverIp); // 延迟后执行 IP 切换
-                };
-
-                // 显示提示信息
+                // 弹出提示
                 Toast.makeText(MainActivity.this, "已切换至新 IP: " + serverIp, Toast.LENGTH_SHORT).show();
 
-                // 延迟1秒后执行
-                ipUpdateHandler.postDelayed(ipUpdateRunnable, IP_UPDATE_DELAY);
+                // 清除焦点并收起键盘
+                clearEditTextFocus(editText);
+            } else {
+                Toast.makeText(MainActivity.this, "请输入有效的 IPv4 地址", Toast.LENGTH_SHORT).show();
             }
-
-            @Override
-            public void afterTextChanged(Editable s) {}
         });
+
         //设置服务端的IP
         sensorDataQueue.setServerIP(serverIp);
         // センサManager
@@ -233,6 +226,19 @@ public class MainActivity extends AppCompatActivity implements SensorEventListen
         }
     }
 
+    private void clearEditTextFocus(EditText editText) {
+        editText.clearFocus();
+        InputMethodManager imm = (InputMethodManager) getSystemService(Context.INPUT_METHOD_SERVICE);
+        if (imm != null) {
+            imm.hideSoftInputFromWindow(editText.getWindowToken(), 0);
+        }
+    }
 
+    private boolean isValidIP(String ip) {
+        String ipRegex =
+                "^((25[0-5]|2[0-4]\\d|1\\d{2}|[1-9]?\\d)\\.){3}" +
+                        "(25[0-5]|2[0-4]\\d|1\\d{2}|[1-9]?\\d)$";
+        return ip.matches(ipRegex);
+    }
 
 }
