@@ -5,59 +5,60 @@ import android.hardware.SensorEvent;
 import android.util.Log;
 import android.widget.TextView;
 
+import java.util.ArrayList;
+import java.util.List;
 import java.util.concurrent.BlockingQueue;
 import java.util.concurrent.LinkedBlockingQueue;
-import java.util.List;
+import java.util.concurrent.ScheduledExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.TimeUnit;
 
 import nut.kmlab.sensor.constant.LabelMap;
 import nut.kmlab.sensor.entity.SensorData;
 
 public class SensorDataQueue {
-    private static final int MAX_QUEUE_SIZE = 20;
-    private long lastSentTimestamp = 0;
-    private static final long MIN_TIME_BETWEEN_SENDS = 2000; // 最小时间间隔，单位为毫秒（2.5秒）
-    private SocketClientTask client;
+    private static final int MAX_QUEUE_SIZE = 1000; // 缓存容量足够大以避免丢数据
+    private static final int BATCH_SIZE = 20;       // 每次发送20条
 
-    private BlockingQueue<SensorData> sensorDataQueue = new LinkedBlockingQueue<>(MAX_QUEUE_SIZE);
+    private final BlockingQueue<SensorData> sensorDataQueue = new LinkedBlockingQueue<>(MAX_QUEUE_SIZE);
 
-    public SensorDataQueue(String serverIP) {
-        this.server = serverIP;
-    }
-
-    public void setServerIP(String serverIP){
-        this.server = serverIP;
-
-        // 重新初始化 SocketClient
-        if (client != null) {
-            client.closeConnection(); // 关闭旧连接
-        }
-
-        client = new SocketClientTask(serverIP, serverPort);
-    }
-
-    private SocketClientTask getClient(){
-        return this.client;
-    }
-    // 启动Socket任务，发送数据到服务器
-    private String server = "10.0.0.11"; // 服务器的IP地址
-    private int serverPort = 8081; // 服务器端口
-
-    // 传感器数据的缓存
     private float[] accelerometerData = new float[3];
     private float[] gyroscopeData = new float[3];
     private float[] magneticFieldData = new float[3];
 
-    // 时间戳
     private long accelerometerTimestamp;
     private long gyroscopeTimestamp;
     private long magneticFieldTimestamp;
-
-    // 时间阈值
     private static final long TIME_THRESHOLD = 50000000L; // 50ms
 
+    private String server = "10.0.0.11";
+    private final int serverPort = 8081;
 
-    // 方法用于处理传感器更新
-    public void onSensorChanged(SensorEvent event, TextView view) {
+    private SocketClientTask client;
+    private final ScheduledExecutorService sendingExecutor;
+    private final TextView view;  // 用于更新预测结果文本
+
+    public SensorDataQueue(String serverIP, TextView view) {
+        this.server = serverIP;
+        this.view = view;
+        this.client = new SocketClientTask(server, serverPort);
+
+        // 每500ms定时检查并发送数据
+        sendingExecutor = Executors.newSingleThreadScheduledExecutor();
+        sendingExecutor.scheduleWithFixedDelay(this::sendIfReady, 0, 500, TimeUnit.MILLISECONDS);
+    }
+
+    public void setServerIP(String serverIP) {
+        this.server = serverIP;
+
+        if (client != null) {
+            client.closeConnection();
+        }
+
+        client = new SocketClientTask(server, serverPort);
+    }
+
+    public void onSensorChanged(SensorEvent event) {
         switch (event.sensor.getType()) {
             case Sensor.TYPE_ACCELEROMETER:
                 accelerometerData = event.values.clone();
@@ -76,94 +77,77 @@ public class SensorDataQueue {
         }
 
         if (isDataAligned()) {
-            // 创建一个新的传感器数据包并加入队列
-            SensorData packet = new SensorData(accelerometerData, gyroscopeData, magneticFieldData, accelerometerTimestamp);
-            boolean ok = sensorDataQueue.offer(packet);
-
-            if(!ok){
+            boolean ok = sensorDataQueue.offer(
+                    new SensorData(accelerometerData, gyroscopeData, magneticFieldData, accelerometerTimestamp));
+            if (!ok) {
                 Log.e("JavaError", "put data to queue failed");
-            }
-
-            long currentTime = System.currentTimeMillis();
-
-            // 当队列满 MAX_QUEUE_SIZE 个数据时，清空队列并将数据传输给 Python
-            if (sensorDataQueue.size() == MAX_QUEUE_SIZE &&  (currentTime - lastSentTimestamp) >= MIN_TIME_BETWEEN_SENDS) {
-
-                //传送数据给服务端
-                String result = sendDataToPython();
-                sensorDataQueue.clear();
-                lastSentTimestamp = currentTime;
-
-                view.setText(result);
             }
         }
     }
 
-    // 检查传感器数据是否对齐
     private boolean isDataAligned() {
         long accGyroDiff = Math.abs(accelerometerTimestamp - gyroscopeTimestamp);
         long accMagDiff = Math.abs(accelerometerTimestamp - magneticFieldTimestamp);
         return accGyroDiff <= TIME_THRESHOLD && accMagDiff <= TIME_THRESHOLD;
     }
 
-    // 将数据传输给 Python
-    private String  sendDataToPython() {
-        List<SensorData> dataToSend = List.copyOf(sensorDataQueue); // 复制队列内容
-
-        // 这里调用你的 Python 脚本，传输数据
-        return callPy(dataToSend);
-    }
-
-    // 调用 Python 代码的方法
-    private String callPy(List<SensorData> originData) {
+    private void sendIfReady() {
         try {
-            // 假设 Python 函数接收列表并处理
-            float[][] dataToSend = convert(originData);
+            if (sensorDataQueue.size() >= BATCH_SIZE) {
+                List<SensorData> batch = new ArrayList<>();
+                for (int i = 0; i < BATCH_SIZE; i++) {
+                    SensorData d = sensorDataQueue.poll();
+                    if (d != null) batch.add(d);
+                }
 
-            getClient().sendData(dataToSend);
+                if (!batch.isEmpty()) {
+                    float[][] dataToSend = convert(batch);
+                    client.sendData(dataToSend);
 
-            Float result = getClient().getModelPredictResult();
-            Log.i("PythonCall", "Data successfully sent to Python");
-            return convertLabelToStr(result);
-
+                    Float result = client.getModelPredictResult();
+                    if (result != null) {
+                        view.post(() -> view.setText(LabelMap.getLabelName(result.intValue())));
+                    }
+                }
+            }
         } catch (Exception e) {
-            Log.e("PythonError", "Error sending data to Python: " + e.getMessage());
+            Log.e("Sender", "Send failed: " + e.getMessage());
         }
-        return null;
     }
 
-    private float[][] convert(List<SensorData> sensorDataList){
-        // 获取列表的大小，行数为数据的大小，列数为每个SensorData对象中的属性个数 (12 个属性)
-        int rows = sensorDataList.size();
-        int cols = 9;  // acc_x, acc_y, acc_z, gyo_x, gyo_y, gyo_z, mag_x, mag_y, mag_z,
-
-        // 创建一个二维数组来存储所有 SensorData 对象的数据
-        float[][] result = new float[rows][cols];
-
-
-        // 遍历列表，将每个 SensorData 对象的数据放入二维数组中
-        for (int i = 0; i < rows; i++) {
-            SensorData sensorData = sensorDataList.get(i);
-
-            // 按顺序将 SensorData 对象中的值放入二维数组中
-            result[i][0] = sensorData.getAcc_x();
-            result[i][1] = sensorData.getAcc_y();
-            result[i][2] = sensorData.getAcc_z();
-            result[i][3] = sensorData.getGyo_x();
-            result[i][4] = sensorData.getGyo_y();
-            result[i][5] = sensorData.getGyo_z();
-            result[i][6] = sensorData.getMag_x();
-            result[i][7] = sensorData.getMag_y();
-            result[i][8] = sensorData.getMag_z();
+    private float[][] convert(List<SensorData> list) {
+        float[][] result = new float[list.size()][9];
+        for (int i = 0; i < list.size(); i++) {
+            SensorData d = list.get(i);
+            result[i][0] = d.getAcc_x();
+            result[i][1] = d.getAcc_y();
+            result[i][2] = d.getAcc_z();
+            result[i][3] = d.getGyo_x();
+            result[i][4] = d.getGyo_y();
+            result[i][5] = d.getGyo_z();
+            result[i][6] = d.getMag_x();
+            result[i][7] = d.getMag_y();
+            result[i][8] = d.getMag_z();
         }
         return result;
     }
 
+    public boolean isEmpty() {
+        return sensorDataQueue.isEmpty();
+    }
 
-    private String convertLabelToStr(Float modelPredict){
-        if (modelPredict == null){
-            return null;
+    public void flushRemaining() {
+        List<SensorData> list = new ArrayList<>(sensorDataQueue);
+        if (list.isEmpty()) return;
+        try {
+            float[][] data = convert(list);
+            client.sendData(data);
+            sensorDataQueue.clear();
+        } catch (Exception e) {
+            Log.e("SensorDataQueue", "flushRemaining error: " + e.getMessage());
         }
-        return  LabelMap.getLabelName(modelPredict.intValue());
+    }
+    public int getQueueSize(){
+        return sensorDataQueue.size();
     }
 }

@@ -6,81 +6,75 @@ import java.io.IOException;
 import java.io.OutputStream;
 import java.io.PrintWriter;
 import java.net.Socket;
+import java.nio.ByteBuffer;
 import java.nio.ByteOrder;
+import java.io.InputStream;
 import java.util.Queue;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
-import java.io.InputStream;
-import java.nio.ByteBuffer;
 import java.util.concurrent.LinkedBlockingQueue;
-import java.util.concurrent.ScheduledExecutorService;
-import java.util.concurrent.TimeUnit;
-
 
 public class SocketClientTask {
-    private String serverAddress;
-    private int serverPort;
-
-    private ExecutorService executorService;
+    private final String serverAddress;
+    private final int serverPort;
+    private final ExecutorService executorService;
 
     private PrintWriter writer;
     private OutputStream outputStream;
     private Socket socket;
-    private boolean isRunning = false;  // 标记是否继续监听
-    //model output
-    private Queue<Float> model_out = new LinkedBlockingQueue<>(100);
+    private boolean isRunning = false;
 
-    // 构造函数，传递服务器地址、端口和消息
+    // 缓存模型预测结果
+    private final Queue<Float> model_out = new LinkedBlockingQueue<>(100);
+
     public SocketClientTask(String address, int port) {
         this.serverAddress = address;
         this.serverPort = port;
         this.executorService = Executors.newSingleThreadExecutor();
-        // 开启 Socket 通道
-        connectSocket();
+
+        connectSocket(); // 启动连接
     }
 
-    // 连接到Socket服务器并保持连接
+    // 异步连接 socket，并启动接收线程
     private void connectSocket() {
         executorService.submit(() -> {
             try {
-                // 创建Socket连接
                 socket = new Socket(serverAddress, serverPort);
                 outputStream = socket.getOutputStream();
                 writer = new PrintWriter(outputStream, true);
-                // 在连接成功后启动接收响应的线程
-                // 启动一个线程来读取服务器的响应
+
                 isRunning = true;
                 Log.i("SocketClientTask", "Socket connected to server.");
 
+                new Thread(this::receiveResponse).start(); // 启动接收服务端响应线程
+
             } catch (Exception e) {
-                Log.e("SocketClientTask","Init Socket Client Failed");
+                Log.e("SocketClientTask", "Init Socket Client Failed: " + e.getMessage());
             }
         });
     }
 
-
-    // 通过Socket发送数据
+    // 异步发送 float[][] 数据
     public void sendData(float[][] data) {
-        try {
-            if (socket == null || outputStream == null) {
-                Log.e("SocketClientTask", "Socket is not connected.");
-                return;
+        executorService.submit(() -> {
+            try {
+                if (socket == null || outputStream == null) {
+                    Log.e("SocketClientTask", "Socket is not connected.");
+                    return;
+                }
+
+                byte[] byteData = floatArrayToBytes(data);
+                outputStream.write(byteData);
+                outputStream.flush();
+
+                Log.i("SocketClientTask", "Data sent to server.");
+            } catch (Exception e) {
+                Log.e("SocketClientTask", "Send failed: " + e.getMessage());
             }
-
-            Log.i("SocketClientTask", "Data Submitted.");
-            // 将float[]转换为字节并发送
-            byte[] byteData = floatArrayToBytes(data);
-
-            outputStream.write(byteData);
-
-            outputStream.flush();
-            Log.i("SocketClientTask", "Data sent to server.");
-        } catch (Exception e) {
-            Log.e("Socket", "exception" + e);
-        }
+        });
     }
 
-    // 持续接收来自服务器的响应
+    // 后台线程持续读取服务端 float 响应
     private void receiveResponse() {
         try {
             if (socket == null || !socket.isConnected()) {
@@ -89,83 +83,62 @@ public class SocketClientTask {
             }
 
             InputStream inputStream = socket.getInputStream();
-            byte[] responseBytes = new byte[4];  // 服务器发送的是一个 float，占 4 个字节
+            byte[] responseBytes = new byte[4];
 
-            // 持续读取服务器的响应
             while (isRunning) {
-                int bytesRead = inputStream.read(responseBytes);  // 读取字节流
-
-                // 当 `bytesRead` 返回 -1 时，表示连接已关闭
+                int bytesRead = inputStream.read(responseBytes);
                 if (bytesRead == -1) {
-                    Log.i("SocketClientTask", "Server has closed the connection.");
-                    break;  // 退出循环，停止读取
+                    Log.i("SocketClientTask", "Server closed the connection.");
+                    break;
                 }
 
                 if (bytesRead == 4) {
-                    // 将字节数组转换为 float
                     ByteBuffer buffer = ByteBuffer.wrap(responseBytes);
-                    buffer.order(ByteOrder.BIG_ENDIAN);  // 与服务器的字节序一致
-                    float responseValue = buffer.getFloat();  // 解码 float 数据
+                    buffer.order(ByteOrder.BIG_ENDIAN); // 与服务端一致
+                    float responseValue = buffer.getFloat();
 
-                    // 往结果队列中写值
-                    model_out.offer(responseValue);
-
-
-                    Log.i("SocketClientTask", "Response from server: " + responseValue);
-                } else {
-                    Log.e("SocketClientTask", "Received unexpected number of bytes: " + bytesRead);
+                    model_out.offer(responseValue); // 加入预测值队列
+                    Log.i("SocketClientTask", "Received: " + responseValue);
                 }
             }
+
         } catch (IOException e) {
-            Log.e("SocketClientTask", "Error receiving response from server: " + e.getMessage());
+            Log.e("SocketClientTask", "Receive error: " + e.getMessage());
         } finally {
-            closeConnection();  // 关闭连接和释放资源
+            closeConnection(); // 出错或结束时关闭
         }
     }
 
-    public Float getModelPredictResult(){
+    // 外部调用，获取最新的预测结果（可能为 null）
+    public Float getModelPredictResult() {
         return model_out.poll();
     }
-
 
     // 将 float[][] 转换为 byte[]
     private byte[] floatArrayToBytes(float[][] data) {
         int rows = data.length;
         int cols = data[0].length;
 
-        // 每个 float 占 4 个字节，总共需要的字节数
-        ByteBuffer buffer = ByteBuffer.allocate(rows * cols * 4);
-
-        // 遍历二维数组并将每个 float 转换为字节并放入缓冲区
-        for (int i = 0; i < rows; i++) {
-            for (int j = 0; j < cols; j++) {
-                buffer.putFloat(data[i][j]);
+        ByteBuffer buffer = ByteBuffer.allocate(rows * cols * 4); // 每个 float 占 4 byte
+        for (float[] row : data) {
+            for (float val : row) {
+                buffer.putFloat(val);
             }
         }
-
-        return buffer.array();  // 返回字节数组
+        return buffer.array();
     }
 
-    // 停止ExecutorService，防止内存泄漏
+    // 关闭 socket 和资源
     public void closeConnection() {
         try {
-            isRunning = false;  // 停止接收响应的循环
+            isRunning = false;
 
-            if (socket != null && !socket.isClosed()) {
+            if (socket != null && !socket.isClosed()) socket.close();
+            if (outputStream != null) outputStream.close();
+            if (!executorService.isShutdown()) executorService.shutdown();
 
-                socket.close();
-
-
-            if (outputStream != null) {
-                outputStream.close();
-            }
-
-            if (!executorService.isShutdown()) {
-                executorService.shutdown();
-            }
-            }
-        } catch (IOException e){
-            Log.e("SocketClientTask", "error on closing server");
+        } catch (IOException e) {
+            Log.e("SocketClientTask", "Close error: " + e.getMessage());
         }
     }
 }
