@@ -35,3 +35,6 @@ https://github.com/jiashurui/NUT_Sensor/releases/tag/v1.0
 | [SocketClientTask.java](app/src/main/java/nut/kmlab/sensor/utils/SocketClientTask.java) | TCP 接続、送信機能 |
 | [activity_main.xml](app/src/main/res/layout/activity_main.xml) | アプリ画面レイアウト描画 |
 | [server_config.xml](app/src/main/res/values/server_config.xml) | 環境設定        |
+
+## 姉妹プロジェクト
+see https://github.com/jiashurui/NUT_Sensor_server
