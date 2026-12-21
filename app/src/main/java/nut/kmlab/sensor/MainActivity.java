@@ -2,7 +2,6 @@ package nut.kmlab.sensor;
 
 
 import android.annotation.SuppressLint;
-import android.content.Intent;
 import android.hardware.Sensor;
 import android.hardware.SensorEvent;
 import android.hardware.SensorEventListener;
@@ -13,7 +12,6 @@ import android.location.LocationManager;
 import android.os.Bundle;
 import android.text.Editable;
 import android.text.TextWatcher;
-import android.widget.Button;
 import android.widget.EditText;
 import android.widget.TextView;
 import android.content.Context;
@@ -43,19 +41,12 @@ public class MainActivity extends AppCompatActivity implements SensorEventListen
 
     private String serverIp = "192.168.11.16";
 
-    private SensorDataQueue sensorDataQueue = new SensorDataQueue(serverIp);
+    private final SensorDataQueue sensorDataQueue = new SensorDataQueue(serverIp);
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
         setContentView(R.layout.activity_main);
 
-        // ボタン押すーー＞画面遷移
-        Button button = findViewById(R.id.button);
-        button.setOnClickListener(v -> {
-            Intent intent = new Intent();
-            intent.setClass(MainActivity.this, MainActivity2.class);
-            startActivity(intent);
-        });
         // 画面表示エリア
         accelerationView = findViewById(R.id.accelerationView);
         magneticFieldView = findViewById(R.id.magneticFieldView);
