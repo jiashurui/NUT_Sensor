@@ -10,10 +10,10 @@ import android.location.Location;
 import android.location.LocationListener;
 import android.location.LocationManager;
 import android.os.Bundle;
-import android.text.Editable;
-import android.text.TextWatcher;
+import android.widget.Button;
 import android.widget.EditText;
 import android.widget.TextView;
+import android.widget.Toast;
 import android.content.Context;
 import androidx.core.app.ActivityCompat;
 import android.Manifest;
@@ -39,17 +39,15 @@ public class MainActivity extends AppCompatActivity implements SensorEventListen
     private static final int LOCATION_PERMISSION_REQUEST_CODE = 1;
     private final static int SIMPLE_RATE = 100000; // time in us (100ms/10hz)
 
-    private String serverIp;
-
+    private EditText serverIpInput;
+    private Button startButton;
+    private Button stopButton;
+    private int sendingSession;
     private SensorDataQueue sensorDataQueue;
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
         setContentView(R.layout.activity_main);
-
-        serverIp = getString(R.string.server_ip);
-        sensorDataQueue = new SensorDataQueue(serverIp,
-                getResources().getInteger(R.integer.server_port));
 
         // 画面表示エリア
         accelerationView = findViewById(R.id.accelerationView);
@@ -57,41 +55,17 @@ public class MainActivity extends AppCompatActivity implements SensorEventListen
         gyroscopeView = findViewById(R.id.gyroscopeView);
         locationView = findViewById(R.id.locationView);
         predictVal = findViewById(R.id.modelPredict);
-        EditText editText = findViewById(R.id.ipaddress);
-        String defaultIp = serverIp;
-        editText.setText(defaultIp);
-
-        // 设置TextWatcher监听器
-        editText.addTextChangedListener(new TextWatcher() {
-
-            @Override
-            public void beforeTextChanged(CharSequence s, int start, int count, int after) {
-                // 在文本改变之前执行的操作（此处可以为空）
-            }
-
-            @Override
-            public void onTextChanged(CharSequence s, int start, int before, int count) {
-                // 当文本改变时执行的操作
-                serverIp = s.toString();  // 将输入的字符串绑定到变量
-            }
-
-            @Override
-            public void afterTextChanged(Editable s) {
-
-            }
-        });
+        serverIpInput = findViewById(R.id.ipaddress);
+        serverIpInput.setText(R.string.server_ip);
+        startButton = findViewById(R.id.button);
+        stopButton = findViewById(R.id.stop);
+        startButton.setOnClickListener(view -> startSending());
+        stopButton.setOnClickListener(view -> stopSending());
+        updateSendingControls(false);
+        predictVal.setText(R.string.sending_idle);
 
         // センサManager
         sensorManager = (SensorManager) getSystemService(SENSOR_SERVICE);
-
-        // 加速度センサ
-        Sensor accelerometerSensor = sensorManager.getDefaultSensor(Sensor.TYPE_ACCELEROMETER);
-
-        // 角速度センサ
-        Sensor gyroscopeSensor = sensorManager.getDefaultSensor(Sensor.TYPE_GYROSCOPE);
-
-        // 磁気センサ
-        Sensor magneticSensor = sensorManager.getDefaultSensor(Sensor.TYPE_MAGNETIC_FIELD);
 
         // GPS
         locationManager = (LocationManager) getSystemService(Context.LOCATION_SERVICE);
@@ -123,8 +97,62 @@ public class MainActivity extends AppCompatActivity implements SensorEventListen
         // 检查权限
         if (ActivityCompat.checkSelfPermission(this, Manifest.permission.ACCESS_FINE_LOCATION) != PackageManager.PERMISSION_GRANTED && ActivityCompat.checkSelfPermission(this, Manifest.permission.ACCESS_COARSE_LOCATION) != PackageManager.PERMISSION_GRANTED) {
             ActivityCompat.requestPermissions(this, new String[]{Manifest.permission.ACCESS_FINE_LOCATION}, LOCATION_PERMISSION_REQUEST_CODE);
-        } else {
-            // 请求位置更新
+        }
+    }
+
+    private void startSending() {
+        if (sensorDataQueue != null) {
+            return;
+        }
+
+        String serverIp = serverIpInput.getText().toString().trim();
+        if (serverIp.isEmpty()) {
+            serverIpInput.setError(getString(R.string.server_ip_required));
+            serverIpInput.requestFocus();
+            return;
+        }
+
+        // 回调可能来自旧连接，用会话编号避免影响后来新建的连接。
+        int session = ++sendingSession;
+        sensorDataQueue = new SensorDataQueue(serverIp,
+                getResources().getInteger(R.integer.server_port),
+                () -> runOnUiThread(() -> {
+                    if (session == sendingSession && sensorDataQueue != null) {
+                        stopSending();
+                        Toast.makeText(this, R.string.server_connection_lost,
+                                Toast.LENGTH_LONG).show();
+                    }
+                }));
+        updateSendingControls(true);
+        predictVal.setText(R.string.sending_waiting_prediction);
+    }
+
+    private void stopSending() {
+        sendingSession++;
+        if (sensorDataQueue != null) {
+            sensorDataQueue.stopSending();
+            sensorDataQueue = null;
+        }
+        updateSendingControls(false);
+        predictVal.setText(R.string.sending_idle);
+    }
+
+    private void updateSendingControls(boolean sending) {
+        startButton.setEnabled(!sending);
+        stopButton.setEnabled(sending);
+        serverIpInput.setEnabled(!sending);
+    }
+
+    @Override
+    protected void onResume() {
+        super.onResume();
+        // 返回页面时恢复数值显示；发送仍需手动点击开始。
+        Sensor accelerometerSensor = sensorManager.getDefaultSensor(Sensor.TYPE_ACCELEROMETER);
+        Sensor gyroscopeSensor = sensorManager.getDefaultSensor(Sensor.TYPE_GYROSCOPE);
+        Sensor magneticSensor = sensorManager.getDefaultSensor(Sensor.TYPE_MAGNETIC_FIELD);
+
+        if (ActivityCompat.checkSelfPermission(this, Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED
+                || ActivityCompat.checkSelfPermission(this, Manifest.permission.ACCESS_COARSE_LOCATION) == PackageManager.PERMISSION_GRANTED) {
             locationManager.requestLocationUpdates(LocationManager.GPS_PROVIDER, 1000, 1, locationListener);
         }
 
@@ -180,7 +208,9 @@ public class MainActivity extends AppCompatActivity implements SensorEventListen
 
 
         // senor数值改变事件
-        sensorDataQueue.onSensorChanged(event ,predictVal);
+        if (sensorDataQueue != null) {
+            sensorDataQueue.onSensorChanged(event, predictVal);
+        }
     }
 
     @Override
@@ -190,6 +220,7 @@ public class MainActivity extends AppCompatActivity implements SensorEventListen
     @Override
     protected void onPause() {
         super.onPause();
+        stopSending();
         // 注销传感器监听器
         sensorManager.unregisterListener(this);
 

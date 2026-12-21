@@ -7,6 +7,7 @@ import android.widget.TextView;
 
 import java.util.concurrent.BlockingQueue;
 import java.util.concurrent.LinkedBlockingQueue;
+import java.util.ArrayList;
 import java.util.List;
 
 import nut.kmlab.sensor.constant.LabelMap;
@@ -15,7 +16,8 @@ import nut.kmlab.sensor.entity.SensorData;
 public class SensorDataQueue {
     private static final int MAX_QUEUE_SIZE = 20;
     private long lastSentTimestamp = 0;
-    private static final long MIN_TIME_BETWEEN_SENDS = 2000; // 最小时间间隔，单位为毫秒（2.5秒）
+    private static final long MIN_TIME_BETWEEN_SENDS = 2000; // 最小发送间隔：2秒
+    private boolean sending = true;
 
     private boolean accUpdated;
 
@@ -25,11 +27,21 @@ public class SensorDataQueue {
 
     private final BlockingQueue<SensorData> sensorDataQueue = new LinkedBlockingQueue<>(MAX_QUEUE_SIZE);
 
-    public SensorDataQueue(String serverIP, int serverPort) {
-        this.client = new SocketClientTask(serverIP, serverPort);
+    public SensorDataQueue(String serverIP, int serverPort, Runnable onConnectionClosed) {
+        this.client = new SocketClientTask(serverIP, serverPort, onConnectionClosed);
     }
 
     private final SocketClientTask client;
+
+    public void stopSending() {
+        sending = false;
+        sensorDataQueue.clear();
+        accUpdated = false;
+        gyroUpdated = false;
+        magUpdated = false;
+        lastSentTimestamp = 0;
+        client.closeConnection();
+    }
     // 传感器数据的缓存
     private float[] accelerometerData = new float[3];
     private float[] gyroscopeData = new float[3];
@@ -46,6 +58,10 @@ public class SensorDataQueue {
 
     // 方法用于处理传感器更新
     public void onSensorChanged(SensorEvent event, TextView view) {
+        if (!sending) {
+            return;
+        }
+
         switch (event.sensor.getType()) {
             case Sensor.TYPE_ACCELEROMETER:
                 accelerometerData = event.values.clone();
@@ -92,7 +108,9 @@ public class SensorDataQueue {
                 sensorDataQueue.clear();
                 lastSentTimestamp = currentTime;
 
-                view.setText(result);
+                if (result != null) {
+                    view.setText(result);
+                }
             }
         }
     }
@@ -106,7 +124,7 @@ public class SensorDataQueue {
 
     // 将数据传输给 Python
     private String  sendDataToPython() {
-        List<SensorData> dataToSend = List.copyOf(sensorDataQueue); // 复制队列内容
+        List<SensorData> dataToSend = new ArrayList<>(sensorDataQueue); // 复制队列内容
 
         // 这里调用你的 Python 脚本，传输数据
         return callPy(dataToSend);

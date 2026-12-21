@@ -35,6 +35,11 @@ android {
         targetCompatibility = JavaVersion.VERSION_1_8
     }
 
+    testOptions {
+        // 本地 Socket 测试使用真实网络，仅忽略 Android Log 的桩实现。
+        unitTests.isReturnDefaultValues = true
+    }
+
 }
 
 
