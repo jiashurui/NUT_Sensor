@@ -1,10 +1,8 @@
 package nut.kmlab.sensor;
 
-import android.Manifest;
+
 import android.annotation.SuppressLint;
-import android.content.Context;
 import android.content.Intent;
-import android.content.pm.PackageManager;
 import android.hardware.Sensor;
 import android.hardware.SensorEvent;
 import android.hardware.SensorEventListener;
@@ -13,128 +11,155 @@ import android.location.Location;
 import android.location.LocationListener;
 import android.location.LocationManager;
 import android.os.Bundle;
-import android.os.Handler;
-import android.view.inputmethod.InputMethodManager;
+import android.text.Editable;
+import android.text.TextWatcher;
 import android.widget.Button;
 import android.widget.EditText;
 import android.widget.TextView;
-import android.widget.Toast;
+import android.content.Context;
+import androidx.core.app.ActivityCompat;
+import android.Manifest;
+import android.content.pm.PackageManager;
 
 import androidx.annotation.NonNull;
 import androidx.appcompat.app.AppCompatActivity;
-import androidx.core.app.ActivityCompat;
 
 import nut.kmlab.sensor.utils.SensorDataQueue;
+
 
 public class MainActivity extends AppCompatActivity implements SensorEventListener {
     private SensorManager sensorManager;
     private TextView accelerationView;
     private TextView magneticFieldView;
     private TextView gyroscopeView;
-    private TextView predictVal;
-    private TextView locationView;
-    private TextView queueStatusView;
-    private final Handler queueHandler = new Handler();
 
+    // 模型预测的值
+    private TextView predictVal;
     private LocationManager locationManager;
     private LocationListener locationListener;
-
+    private TextView locationView;
     private static final int LOCATION_PERMISSION_REQUEST_CODE = 1;
-    private static final int SIMPLE_RATE = 100000; // 100ms = 10Hz
+    private final static int SIMPLE_RATE = 100000; // time in us (100ms/10hz)
 
-    private String serverIp = "10.0.0.11";
-    private SensorDataQueue sensorDataQueue;
+    private String serverIp = "192.168.11.16";
 
-    private void clearEditTextFocus(EditText editText) {
-        editText.clearFocus();
-        InputMethodManager imm = (InputMethodManager) getSystemService(Context.INPUT_METHOD_SERVICE);
-        if (imm != null) {
-            imm.hideSoftInputFromWindow(editText.getWindowToken(), 0);
-        }
-    }
-
+    private SensorDataQueue sensorDataQueue = new SensorDataQueue(serverIp);
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
         setContentView(R.layout.activity_main);
 
-        // UI 控件绑定
+        // ボタン押すーー＞画面遷移
+        Button button = findViewById(R.id.button);
+        button.setOnClickListener(v -> {
+            Intent intent = new Intent();
+            intent.setClass(MainActivity.this, MainActivity2.class);
+            startActivity(intent);
+        });
+        // 画面表示エリア
         accelerationView = findViewById(R.id.accelerationView);
         magneticFieldView = findViewById(R.id.magneticFieldView);
         gyroscopeView = findViewById(R.id.gyroscopeView);
         locationView = findViewById(R.id.locationView);
         predictVal = findViewById(R.id.modelPredict);
-        queueStatusView = findViewById(R.id.queueStatus);
-
         EditText editText = findViewById(R.id.ipaddress);
-        Button ipConfirmBtn = findViewById(R.id.ipconfirm);
-        editText.setText(serverIp);
+        String defaultIp = serverIp;
+        editText.setText(defaultIp);
 
-        ipConfirmBtn.setOnClickListener(v -> {
-            String inputIp = editText.getText().toString().trim();
-            if (!inputIp.isEmpty()) {
-                serverIp = inputIp;
-                sensorDataQueue.setServerIP(serverIp);
-                Toast.makeText(MainActivity.this, "已切换至新 IP: " + serverIp, Toast.LENGTH_SHORT).show();
-                clearEditTextFocus(editText);
-            } else {
-                Toast.makeText(MainActivity.this, "请输入有效的 IP 地址", Toast.LENGTH_SHORT).show();
+        // 设置TextWatcher监听器
+        editText.addTextChangedListener(new TextWatcher() {
+
+            @Override
+            public void beforeTextChanged(CharSequence s, int start, int count, int after) {
+                // 在文本改变之前执行的操作（此处可以为空）
+            }
+
+            @Override
+            public void onTextChanged(CharSequence s, int start, int before, int count) {
+                // 当文本改变时执行的操作
+                serverIp = s.toString();  // 将输入的字符串绑定到变量
+                sensorDataQueue.setServerIP(serverIp); // 传入队列工具中
+            }
+
+            @Override
+            public void afterTextChanged(Editable s) {
+
             }
         });
 
-        // 初始化数据队列工具
-        sensorDataQueue = new SensorDataQueue(serverIp, predictVal);
-
-        // 注册传感器
+        // センサManager
         sensorManager = (SensorManager) getSystemService(SENSOR_SERVICE);
+
+        // 加速度センサ
         Sensor accelerometerSensor = sensorManager.getDefaultSensor(Sensor.TYPE_ACCELEROMETER);
+
+        // 角速度センサ
         Sensor gyroscopeSensor = sensorManager.getDefaultSensor(Sensor.TYPE_GYROSCOPE);
+
+        // 磁気センサ
         Sensor magneticSensor = sensorManager.getDefaultSensor(Sensor.TYPE_MAGNETIC_FIELD);
 
-        if (accelerometerSensor != null) {
-            sensorManager.registerListener(this, accelerometerSensor, SIMPLE_RATE);
-        }
-        if (gyroscopeSensor != null) {
-            sensorManager.registerListener(this, gyroscopeSensor, SIMPLE_RATE);
-        }
-        if (magneticSensor != null) {
-            sensorManager.registerListener(this, magneticSensor, SIMPLE_RATE);
-        }
-
-        // GPS 设置
+        // GPS
         locationManager = (LocationManager) getSystemService(Context.LOCATION_SERVICE);
+
+        // register GPS Listener
         locationListener = new LocationListener() {
             @SuppressLint("SetTextI18n")
             @Override
             public void onLocationChanged(@NonNull Location location) {
-                locationView.setText("緯度: " + location.getLatitude() + "\n" +
-                        "経度: " + location.getLongitude() + "\n" +
-                        "高度: " + location.getAltitude() + "\n" +
-                        "精度: " + location.getAccuracy());
+                // 处理新的位置更新
+                double latitude = location.getLatitude();
+                double longitude = location.getLongitude();
+                double altitude = location.getAltitude();
+                float accuracy = location.getAccuracy();
+
+                // 显示位置信息
+                locationView.setText("緯度: " + latitude  + "\n" +
+                                     "経度: " + longitude + "\n" +
+                                     "高度: " + altitude  + "\n" +
+                                     "精度: " + accuracy);
+            }
+
+            @Override
+            public void onFlushComplete(int requestCode) {
+                LocationListener.super.onFlushComplete(requestCode);
             }
         };
-        // 队列积压情况
-        // 每秒更新一次队列长度
-        queueHandler.postDelayed(new Runnable() {
-            @Override
-            public void run() {
-                if (sensorDataQueue != null) {
-                    int size = sensorDataQueue.getQueueSize();  // 👈 新增这个方法
-                    queueStatusView.setText("队列积压：" + size + " 条");
-                }
-                queueHandler.postDelayed(this, 1000); // 每 1 秒更新一次
-            }
-        }, 1000);
 
-        if (ActivityCompat.checkSelfPermission(this, Manifest.permission.ACCESS_FINE_LOCATION) != PackageManager.PERMISSION_GRANTED) {
+        // 检查权限
+        if (ActivityCompat.checkSelfPermission(this, Manifest.permission.ACCESS_FINE_LOCATION) != PackageManager.PERMISSION_GRANTED && ActivityCompat.checkSelfPermission(this, Manifest.permission.ACCESS_COARSE_LOCATION) != PackageManager.PERMISSION_GRANTED) {
             ActivityCompat.requestPermissions(this, new String[]{Manifest.permission.ACCESS_FINE_LOCATION}, LOCATION_PERMISSION_REQUEST_CODE);
         } else {
+            // 请求位置更新
             locationManager.requestLocationUpdates(LocationManager.GPS_PROVIDER, 1000, 1, locationListener);
+        }
+
+        // 加速度センサ登録
+        if (accelerometerSensor != null) {
+            sensorManager.registerListener(this, accelerometerSensor, SIMPLE_RATE);
+        } else {
+            accelerationView.setText("加速度センサは使用できない");
+        }
+
+        // 磁気センサ登録
+        if (magneticSensor != null) {
+            sensorManager.registerListener(this, magneticSensor, SIMPLE_RATE);
+        } else {
+            magneticFieldView.setText("磁気センサは使用できない");
+        }
+
+        // 角速度センサ登録
+        if (gyroscopeSensor != null) {
+            sensorManager.registerListener(this, gyroscopeSensor, SIMPLE_RATE);
+        } else {
+            gyroscopeView.setText("角速度センサは使用できない");
         }
     }
 
+    @SuppressLint("SetTextI18n")
     @Override
     public void onSensorChanged(SensorEvent event) {
+
         if (event.sensor.getType() == Sensor.TYPE_ACCELEROMETER) {
             //加速度値、重力含む
             float acc_x = event.values[0];
@@ -158,32 +183,40 @@ public class MainActivity extends AppCompatActivity implements SensorEventListen
             // 显示磁场数据
             magneticFieldView.setText("磁気\nX: " + mag_x + " µT\nY: " + mag_y + " µT\nZ: " + mag_z + " µT");
         }
-        sensorDataQueue.onSensorChanged(event);
+
+
+        // senor数值改变事件
+        sensorDataQueue.onSensorChanged(event ,predictVal);
     }
 
     @Override
-    public void onAccuracyChanged(Sensor sensor, int accuracy) {}
-
+    public void onAccuracyChanged(Sensor sensor, int accuracy) {
+        //none
+    }
     @Override
     protected void onPause() {
         super.onPause();
+        // 注销传感器监听器
         sensorManager.unregisterListener(this);
+
+        // 位置の更新をストップ
         if (locationManager != null) {
             locationManager.removeUpdates(locationListener);
-        }
-        if (!sensorDataQueue.isEmpty()) {
-            sensorDataQueue.flushRemaining();  // 保证最后剩下的数据也发出去
         }
     }
 
     @Override
     public void onRequestPermissionsResult(int requestCode, @NonNull String[] permissions, @NonNull int[] grantResults) {
         super.onRequestPermissionsResult(requestCode, permissions, grantResults);
-        if (requestCode == LOCATION_PERMISSION_REQUEST_CODE && grantResults.length > 0 &&
-                grantResults[0] == PackageManager.PERMISSION_GRANTED) {
-            if (ActivityCompat.checkSelfPermission(this, Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED) {
-                locationManager.requestLocationUpdates(LocationManager.GPS_PROVIDER, 0, 0, locationListener);
+        if (requestCode == LOCATION_PERMISSION_REQUEST_CODE) {
+            if (grantResults.length > 0 && grantResults[0] == PackageManager.PERMISSION_GRANTED) {
+                if (ActivityCompat.checkSelfPermission(this, Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED) {
+                    locationManager.requestLocationUpdates(LocationManager.GPS_PROVIDER, 0, 0, locationListener);
+                }
             }
         }
     }
+
+
+
 }
