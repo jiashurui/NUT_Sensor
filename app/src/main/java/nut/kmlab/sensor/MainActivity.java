@@ -39,13 +39,17 @@ public class MainActivity extends AppCompatActivity implements SensorEventListen
     private static final int LOCATION_PERMISSION_REQUEST_CODE = 1;
     private final static int SIMPLE_RATE = 100000; // time in us (100ms/10hz)
 
-    private String serverIp = "192.168.11.16";
+    private String serverIp;
 
-    private final SensorDataQueue sensorDataQueue = new SensorDataQueue(serverIp);
+    private SensorDataQueue sensorDataQueue;
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
         setContentView(R.layout.activity_main);
+
+        serverIp = getString(R.string.server_ip);
+        sensorDataQueue = new SensorDataQueue(serverIp,
+                getResources().getInteger(R.integer.server_port));
 
         // 画面表示エリア
         accelerationView = findViewById(R.id.accelerationView);
@@ -69,7 +73,6 @@ public class MainActivity extends AppCompatActivity implements SensorEventListen
             public void onTextChanged(CharSequence s, int start, int before, int count) {
                 // 当文本改变时执行的操作
                 serverIp = s.toString();  // 将输入的字符串绑定到变量
-                sensorDataQueue.setServerIP(serverIp); // 传入队列工具中
             }
 
             @Override

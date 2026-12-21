@@ -23,21 +23,13 @@ public class SensorDataQueue {
 
     private boolean magUpdated;
 
-    private BlockingQueue<SensorData> sensorDataQueue = new LinkedBlockingQueue<>(MAX_QUEUE_SIZE);
+    private final BlockingQueue<SensorData> sensorDataQueue = new LinkedBlockingQueue<>(MAX_QUEUE_SIZE);
 
-    public SensorDataQueue(String serverIP) {
-        this.server = serverIP;
+    public SensorDataQueue(String serverIP, int serverPort) {
+        this.client = new SocketClientTask(serverIP, serverPort);
     }
 
-    public void setServerIP(String serverIP){
-        this.server = serverIP;
-    }
-
-    // 启动Socket任务，发送数据到服务器
-    private String server = "192.168.11.16"; // 服务器的IP地址
-    private int serverPort = 8081; // 服务器端口
-
-    private SocketClientTask client  = new SocketClientTask(server, serverPort);
+    private final SocketClientTask client;
     // 传感器数据的缓存
     private float[] accelerometerData = new float[3];
     private float[] gyroscopeData = new float[3];
