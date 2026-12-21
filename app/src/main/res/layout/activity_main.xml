@@ -79,20 +79,6 @@
         android:layout_height="wrap_content"
         android:text="Null"
         tools:ignore="HardcodedText" />
-    <TextView
-        android:id="@+id/textView5"
-        android:layout_width="match_parent"
-        android:layout_height="wrap_content"
-        android:textSize="30sp"
-        android:textStyle="bold"
-        android:text="モデル予測" />
-    <TextView
-        android:id="@+id/modelPredict"
-        android:layout_width="wrap_content"
-        android:layout_height="wrap_content"
-        android:text="Null"
-        tools:ignore="HardcodedText" />
-
     <Button
         android:id="@+id/button"
         android:layout_width="wrap_content"

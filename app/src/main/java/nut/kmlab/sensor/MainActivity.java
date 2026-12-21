@@ -31,8 +31,6 @@ public class MainActivity extends AppCompatActivity implements SensorEventListen
     private TextView magneticFieldView;
     private TextView gyroscopeView;
 
-    // 模型预测的值
-    private TextView predictVal;
     private LocationManager locationManager;
     private LocationListener locationListener;
     private TextView locationView;
@@ -54,7 +52,6 @@ public class MainActivity extends AppCompatActivity implements SensorEventListen
         magneticFieldView = findViewById(R.id.magneticFieldView);
         gyroscopeView = findViewById(R.id.gyroscopeView);
         locationView = findViewById(R.id.locationView);
-        predictVal = findViewById(R.id.modelPredict);
         serverIpInput = findViewById(R.id.ipaddress);
         serverIpInput.setText(R.string.server_ip);
         startButton = findViewById(R.id.button);
@@ -62,7 +59,6 @@ public class MainActivity extends AppCompatActivity implements SensorEventListen
         startButton.setOnClickListener(view -> startSending());
         stopButton.setOnClickListener(view -> stopSending());
         updateSendingControls(false);
-        predictVal.setText(R.string.sending_idle);
 
         // センサManager
         sensorManager = (SensorManager) getSystemService(SENSOR_SERVICE);
@@ -124,7 +120,6 @@ public class MainActivity extends AppCompatActivity implements SensorEventListen
                     }
                 }));
         updateSendingControls(true);
-        predictVal.setText(R.string.sending_waiting_prediction);
     }
 
     private void stopSending() {
@@ -134,7 +129,6 @@ public class MainActivity extends AppCompatActivity implements SensorEventListen
             sensorDataQueue = null;
         }
         updateSendingControls(false);
-        predictVal.setText(R.string.sending_idle);
     }
 
     private void updateSendingControls(boolean sending) {
@@ -209,7 +203,7 @@ public class MainActivity extends AppCompatActivity implements SensorEventListen
 
         // senor数值改变事件
         if (sensorDataQueue != null) {
-            sensorDataQueue.onSensorChanged(event, predictVal);
+            sensorDataQueue.onSensorChanged(event);
         }
     }
 

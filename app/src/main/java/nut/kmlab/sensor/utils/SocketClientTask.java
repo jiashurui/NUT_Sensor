@@ -2,16 +2,14 @@ package nut.kmlab.sensor.utils;
 
 import android.util.Log;
 
-import java.io.DataInputStream;
+import java.io.InputStream;
 import java.io.IOException;
 import java.io.OutputStream;
 import java.net.InetSocketAddress;
 import java.net.Socket;
 import java.nio.ByteBuffer;
-import java.util.Queue;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
-import java.util.concurrent.LinkedBlockingQueue;
 import java.util.concurrent.RejectedExecutionException;
 import java.util.concurrent.atomic.AtomicBoolean;
 
@@ -24,7 +22,6 @@ public class SocketClientTask {
     // 提前创建 Socket，使停止操作也能取消尚未完成的连接。
     private final Socket socket = new Socket();
     private final AtomicBoolean closed = new AtomicBoolean(false);
-    private final Queue<Float> modelOutput = new LinkedBlockingQueue<>(100);
     private OutputStream outputStream;
 
     public SocketClientTask(String address, int port, Runnable onConnectionClosed) {
@@ -43,7 +40,7 @@ public class SocketClientTask {
             outputStream = socket.getOutputStream();
             if (!closed.get()) {
                 Log.i("SocketClientTask", "Socket connected to server.");
-                new Thread(this::receiveResponse, "sensor-response").start();
+                new Thread(this::monitorConnection, "sensor-connection-monitor").start();
             }
         } catch (IOException | IllegalArgumentException e) {
             handleConnectionFailure(e);
@@ -77,23 +74,20 @@ public class SocketClientTask {
         }
     }
 
-    private void receiveResponse() {
+    private void monitorConnection() {
         try {
-            DataInputStream inputStream = new DataInputStream(socket.getInputStream());
+            InputStream inputStream = socket.getInputStream();
+            byte[] buffer = new byte[1024];
             while (!closed.get()) {
-                // readFloat 会读满4字节，支持 TCP 将一次响应分成多段到达。
-                float response = inputStream.readFloat();
-                if (!closed.get()) {
-                    modelOutput.offer(response);
+                // 仅检测连接关闭；丢弃服务器返回的数据，避免接收缓冲区积压。
+                if (inputStream.read(buffer) == -1) {
+                    closeConnection(true);
+                    return;
                 }
             }
         } catch (IOException e) {
             handleConnectionFailure(e);
         }
-    }
-
-    public Float getModelPredictResult() {
-        return modelOutput.poll();
     }
 
     private byte[] floatArrayToBytes(float[][] data) {
@@ -130,7 +124,6 @@ public class SocketClientTask {
             Log.e("SocketClientTask", "Error closing socket.", e);
         } finally {
             executorService.shutdownNow();
-            modelOutput.clear();
         }
         if (notify && onConnectionClosed != null) {
             onConnectionClosed.run();

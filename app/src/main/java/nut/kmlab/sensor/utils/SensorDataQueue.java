@@ -3,14 +3,12 @@ package nut.kmlab.sensor.utils;
 import android.hardware.Sensor;
 import android.hardware.SensorEvent;
 import android.util.Log;
-import android.widget.TextView;
 
 import java.util.concurrent.BlockingQueue;
 import java.util.concurrent.LinkedBlockingQueue;
 import java.util.ArrayList;
 import java.util.List;
 
-import nut.kmlab.sensor.constant.LabelMap;
 import nut.kmlab.sensor.entity.SensorData;
 
 public class SensorDataQueue {
@@ -57,7 +55,7 @@ public class SensorDataQueue {
 
 
     // 方法用于处理传感器更新
-    public void onSensorChanged(SensorEvent event, TextView view) {
+    public void onSensorChanged(SensorEvent event) {
         if (!sending) {
             return;
         }
@@ -100,17 +98,13 @@ public class SensorDataQueue {
             
             long currentTime = System.currentTimeMillis();
 
-            // 当队列满 MAX_QUEUE_SIZE 个数据时，清空队列并将数据传输给 Python
+            // 当队列满 MAX_QUEUE_SIZE 个数据时，将数据发送至服务器并清空队列。
             if (sensorDataQueue.size() == MAX_QUEUE_SIZE &&  (currentTime - lastSentTimestamp) >= MIN_TIME_BETWEEN_SENDS) {
 
                 //传送数据给服务端
-                String result = sendDataToPython();
+                sendDataToServer();
                 sensorDataQueue.clear();
                 lastSentTimestamp = currentTime;
-
-                if (result != null) {
-                    view.setText(result);
-                }
             }
         }
     }
@@ -122,30 +116,14 @@ public class SensorDataQueue {
         return accGyroDiff <= TIME_THRESHOLD && accMagDiff <= TIME_THRESHOLD;
     }
 
-    // 将数据传输给 Python
-    private String  sendDataToPython() {
+    // 将缓存的传感器数据发送至服务器。
+    private void sendDataToServer() {
         List<SensorData> dataToSend = new ArrayList<>(sensorDataQueue); // 复制队列内容
-
-        // 这里调用你的 Python 脚本，传输数据
-        return callPy(dataToSend);
-    }
-
-    // 调用 Python 代码的方法
-    private String callPy(List<SensorData> originData) {
         try {
-            // 假设 Python 函数接收列表并处理
-            float[][] dataToSend = convert(originData);
-
-            client.sendData(dataToSend);
-
-            Float result = client.getModelPredictResult();
-            Log.i("PythonCall", "Data successfully sent to Python");
-            return convertLabelToStr(result);
-
+            client.sendData(convert(dataToSend));
         } catch (Exception e) {
-            Log.e("PythonError", "Error sending data to Python: " + e.getMessage());
+            Log.e("SensorDataQueue", "Error submitting sensor data to server.", e);
         }
-        return null;
     }
 
     private float[][] convert(List<SensorData> sensorDataList){
@@ -173,13 +151,5 @@ public class SensorDataQueue {
             result[i][8] = sensorData.getMag_z();
         }
         return result;
-    }
-
-
-    private String convertLabelToStr(Float modelPredict){
-        if (modelPredict == null){
-            return null;
-        }
-        return  LabelMap.getLabelName(modelPredict.intValue());
     }
 }
