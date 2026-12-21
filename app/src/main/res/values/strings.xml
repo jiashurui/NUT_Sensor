@@ -1,5 +1,5 @@
 <resources>
-    <string name="app_name">sensor</string>
+    <string name="app_name">NUTSensor</string>
     <string name="sending_idle">送信停止中</string>
     <string name="sending_waiting_prediction">予測結果を待っています</string>
     <string name="server_ip_required">サーバーIPを入力してください</string>
