@@ -18,20 +18,13 @@ https://github.com/jiashurui/NUT_Sensor/releases/tag/v1.0
 | Java ソース　JDK                   | Java 8 〜 Java 17                            |
 | Gradle / Android Gradle Plugin | 8.7 / 8.6.0                                 |
 
-
-```sh
-./gradlew :app:assembleDebug
-```
-
-APK（インストールのpackage） 出力先：`app/build/outputs/apk/debug/app-debug.apk`
-
-## 環境設定&使用
+## 環境設定＆使用方法
 
 1. 設定ファイル[server_config.xml](app/src/main/res/values/server_config.xml) に送信先のサーバーの IP・ポートを設定する。
-（送信先のサーバは、スマホと同じネット環境に想定する。）
-2. 起動後に位置情報の権限を許可し、画面のサーバー IP・センサ情報を確認する。
+（送信先のサーバは、スマホと同じネット環境。例：同じルーターのWiFi環境）
+2. アプリを起動した後、位置情報の権限を許可し、画面のサーバー IP・センサ情報を確認する。
 3. 「送信開始」ボタンをクリックして情報送信を開始し、「送信終了」で送信停止。スマホがロックする場合も自動停止する。
-4. データのサンプリングは100ms/1件 (10Hz)、送信間隔は 2 秒（2秒ごと20件ずつ送信）。
+4. データのサンプリングは 100ms/1件 (10Hz)、送信間隔は 2秒（2秒ごと20件ずつ送信）。
 
 ## コアソースコード構造
 
